@@ -454,16 +454,21 @@ namespace Config
 					logger::warn("Slot {}: best_weight must be a finite number above 0 - ladder kept", slot.id);
 				}
 				if (const auto* keep = (*table)["mix_keep"].as_array()) {
+					slot.mixKeep.emplace();
 					for (const auto& k : *keep) {
 						if (const auto name = k.value<std::string>()) {
-							slot.mixKeep.push_back(Normalize(*name));
+							slot.mixKeep->push_back(Normalize(*name));
 						} else {
-							logger::warn("Slot {}: mix_keep entries must be strings - one ignored", slot.id);
+							logger::warn("Slot {}: mix_keep entries must be strings - one ignored, so the bag is not filtered on it", slot.id);
 						}
 					}
 				} else if (table->contains("mix_keep")) {
 					// a bare string would leave the bag unfiltered (wrong tone), so say so
-					logger::warn("Slot {}: mix_keep must be a list, e.g. [\"mood\"] - ignored", slot.id);
+					logger::warn("Slot {}: mix_keep must be a list, e.g. [\"mood\"] - ladder kept", slot.id);
+				}
+				// unset mix_keep = no mixing: the safe reading of a forgotten list
+				if (slot.bestWeight && !table->contains("mix_keep")) {
+					logger::warn("Slot {}: best_weight needs mix_keep - ladder kept", slot.id);
 				}
 				if (!slot.bestWeight && table->contains("mix_keep")) {
 					logger::warn("Slot {}: mix_keep does nothing without best_weight", slot.id);

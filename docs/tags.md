@@ -228,6 +228,11 @@ best_weight = 2
 mix_keep = ["mood", "intensity", "climax", "creature"]
 ```
 
+Both keys are needed: `best_weight` without `mix_keep` is warned
+(`best_weight needs mix_keep - ladder kept`) and the slot keeps the ladder, so
+mixing is always the pack's explicit choice. `mix_keep = []` mixes every
+qualifying pool, on purpose.
+
 Now every line of the best pool is **twice as likely** as every line of **one
 shuffle bag** over the lower qualifying pools that carry all of the best pool's
 `mix_keep` tokens. The weight is per line, so the best pool's share of draws
@@ -263,7 +268,14 @@ mood, so without it a `victim` request would mix in the willing lines; with
 `"mood"` kept, a `victim` best pool only mixes with other `victim` pools, while
 the act details (hole, implement, partner) may still be less specific. A kept
 axis therefore also drops every pool with no token on it: in a `victim` scene
-the mood-less pools stay out of the bag even though they qualify.
+the mood-less pools stay out of the bag even though they qualify. A name in
+`mix_keep` is looked up as an axis first, then as a token, so if a vocabulary
+spells an axis and a token the same, the list means the whole axis.
+
+When `mix_keep` leaves a best pool of fewer than 4 lines with nothing to mix
+in, that pool plays alone with no yield and loops. The roster in
+`AudioUtil.log` warns about each such category (`... leaves nothing to mix in -
+it loops alone`); record more lines for it or keep fewer axes.
 
 The kept tokens are the **best pool's**, not the request's. If the best pool has
 none of them (a `victim` request in a category with no `victim` pool), nothing

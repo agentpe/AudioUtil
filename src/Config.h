@@ -66,9 +66,10 @@ namespace Config
 		std::optional<float> bestWeight;
 		// with bestWeight: axis names or single tokens (normalized) a lower pool must share
 		// with the best pool to join the bag, e.g. ["mood", "intensity", "climax",
-		// "creature"]: a pool missing one the best pool has stays out. Empty = every
-		// qualifying pool joins.
-		std::vector<std::string> mixKeep;
+		// "creature"]: a pool missing one the best pool has stays out. Mixing is the
+		// author's explicit choice: unset = no mixing (bestWeight is warned and the
+		// ladder kept), [] = every qualifying pool joins, on purpose.
+		std::optional<std::vector<std::string>> mixKeep;
 	};
 
 	// a plugin + local form id reference, resolved to a live form at load

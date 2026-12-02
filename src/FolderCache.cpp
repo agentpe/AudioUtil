@@ -25,6 +25,10 @@ namespace FolderCache
 		// table cannot spin, and the visited set already breaks true cycles.
 		constexpr int kMaxCategoryFallbackHops = 8;
 
+		// best_weight roster check: a best pool under this many lines with nothing in
+		// its bag loops (LogRoster warns)
+		constexpr std::size_t kThinBestPool = 4;
+
 		// one shuffle-bag of files sharing an effective tag set. pools[0] of every
 		// Folder is the UNTAGGED pool (tags == 0) — the always-valid floor a
 		// legacy (facts = 0) call draws from; tagged pools only qualify when the
@@ -390,7 +394,7 @@ namespace FolderCache
 		g_missLogged.clear();
 		g_mix.clear();
 		for (const auto& slot : settings->slots) {
-			if (!slot.bestWeight) {
+			if (!slot.bestWeight || !slot.mixKeep) {  // no mix_keep = no mixing (Config warned)
 				continue;
 			}
 			const auto id = Config::Normalize(slot.id);
@@ -399,10 +403,10 @@ namespace FolderCache
 				continue;
 			}
 			Tags::Mask keep = 0;
-			for (const auto& name : slot.mixKeep) {
+			for (const auto& name : *slot.mixKeep) {
 				const auto m = Tags::MaskOf(name);
 				if (!m) {
-					logger::warn("Slot {}: mix_keep '{}' is neither a [tags] axis nor a token - ignored", slot.id, name);
+					logger::warn("Slot {}: mix_keep '{}' is neither a [tags] axis nor a token - ignored, so the bag is not filtered on it", slot.id, name);
 				}
 				keep |= m;
 			}
@@ -707,8 +711,10 @@ namespace FolderCache
 		logger::info("Slots ({}):", a_settings.slots.size());
 		for (const auto& slot : a_settings.slots) {
 			const auto prefix = Config::Normalize(slot.id) + "/";
+			const auto mix = g_mix.find(Config::Normalize(slot.id));
 			std::vector<std::string> cats;      // "moan(12)"
 			std::vector<std::string> tagLines;  // per-category tagged-pool detail
+			std::vector<std::string> loops;     // best_weight: thin best pools mix_keep leaves alone
 			std::size_t totalFiles = 0;
 			for (const auto& [key, folder] : g_folders) {
 				if (key.starts_with(prefix)) {
@@ -726,6 +732,30 @@ namespace FolderCache
 							}
 						}
 						tagLines.push_back(std::move(line));
+					}
+					if (mix != g_mix.end()) {
+						for (const auto& best : folder.pools) {
+							if (best.files.empty() || best.files.size() >= kThinBestPool) {
+								continue;
+							}
+							// as the best pool under its own tags as facts, the pools below
+							// it are its subsets; warn when some exist but mix_keep drops all
+							// (richer facts can qualify more, so this is the narrowest case)
+							const Tags::Mask keep = best.tags & mix->second.keep;
+							bool lower = false, kept = false;
+							for (const auto& pool : folder.pools) {
+								if (&pool != &best && !pool.files.empty() && Tags::Qualifies(pool.tags, best.tags)) {
+									lower = true;
+									kept |= (pool.tags & keep) == keep;
+								}
+							}
+							if (lower && !kept) {
+								loops.push_back(std::format("Slot {} category '{}': best pool [{}] has {} line(s) and mix_keep [{}] "
+															"leaves nothing to mix in - it loops alone",
+									slot.id, key.substr(prefix.size()), Tags::Describe(best.tags), best.files.size(),
+									Tags::Describe(keep)));
+							}
+						}
 					}
 				}
 			}
@@ -785,6 +815,10 @@ namespace FolderCache
 			}
 			for (const auto& tagLine : tagLines) {
 				logger::info("{}", tagLine);
+			}
+			std::sort(loops.begin(), loops.end());
+			for (const auto& loop : loops) {
+				logger::warn("{}", loop);
 			}
 		}
 
